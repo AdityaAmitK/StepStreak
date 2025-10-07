@@ -1,61 +1,446 @@
-//
-//  ContentView.swift
-//  StepStreak
-//
-//  Created by Aditya Amit Kinjawadekar on 06/10/25.
-//
-
 import SwiftUI
 import SwiftData
 
 struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
-    @Query private var items: [Item]
-
+    @Query(sort: \DailyRecord.date) private var dailyRecords: [DailyRecord]
+    @Query private var userProfiles: [UserProfile]
+    @StateObject private var healthKit = HealthKitManager()
+    @StateObject private var notificationManager = NotificationManager.shared
+    @State private var currentStreak = 0
+    @State private var isImportingHistory = false
+    @State private var hasImportedHistory = false
+    @State private var showingStreakSaverSheet = false
+    @State private var has10kNotified = false
+    @State private var hasStreakSaverNotified = false
+    
+    var userProfile: UserProfile? {
+        userProfiles.first
+    }
+    
+    var availableStreakSavers: Int {
+        userProfile?.totalStreakSavers ?? 1
+    }
+    
     var body: some View {
-        NavigationSplitView {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))")
-                    } label: {
-                        Text(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 30) {
+                    // Import History Banner
+                    if !hasImportedHistory && !isImportingHistory {
+                        importHistoryBanner
                     }
+                    
+                    if isImportingHistory {
+                        ProgressView("Importing historical data...")
+                            .padding()
+                    }
+                    
+                    // Steps Card
+                    StepsCard(steps: healthKit.todaySteps)
+                    
+                    // Streak Display
+                    StreakCard(
+                        streak: currentStreak,
+                        hasStreakSaver: hasStreakSaver
+                    )
+                    
+                    // Recent History
+                    if !dailyRecords.isEmpty {
+                        recentHistorySection
+                    }
+                    
+                    // Weight Chart Button
+                    NavigationLink(destination: WeightChartView()) {
+                        HStack {
+                            Image(systemName: "chart.line.uptrend.xyaxis")
+                            Text("Health Stats")
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(Color.blue)
+                        .foregroundColor(.white)
+                        .cornerRadius(12)
+                    }
+                    .padding(.horizontal)
                 }
-                .onDelete(perform: deleteItems)
+                .padding(.top)
             }
+            .navigationTitle("StepStreak")
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
-                }
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
-                    }
+                ToolbarItem(placement: .topBarTrailing) {
+                    streakSaverButton
                 }
             }
-        } detail: {
-            Text("Select an item")
+            .task {
+                await requestPermissions()
+                checkIfHistoryImported()
+                await refreshSteps()
+                calculateStreak()
+                ensureUserProfile()
+            }
+            .refreshable {
+                await refreshSteps()
+                calculateStreak()
+            }
+            .sheet(isPresented: $showingStreakSaverSheet) {
+                StreakSaverView(
+                    availableSavers: availableStreakSavers,
+                    currentStreak: currentStreak,
+                    onUse: {
+                        useStreakSaver()
+                    }
+                )
+            }
         }
     }
-
-    private func addItem() {
-        withAnimation {
-            let newItem = Item(timestamp: Date())
-            modelContext.insert(newItem)
+    
+    var hasStreakSaver: Bool {
+        dailyRecords.first(where: {
+            Calendar.current.isDateInToday($0.date)
+        })?.hasStreakSaver ?? false
+    }
+    
+    // MARK: - Streak Saver Button
+    
+    var streakSaverButton: some View {
+        Button {
+            showingStreakSaverSheet = true
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "shield.fill")
+                    .foregroundColor(.green)
+                Text("\(availableStreakSavers)")
+                    .font(.headline)
+                    .foregroundColor(.primary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.green.opacity(0.2))
+            .cornerRadius(20)
         }
     }
-
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            for index in offsets {
-                modelContext.delete(items[index])
+    
+    // MARK: - Import History Banner
+    
+    var importHistoryBanner: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.title2)
+                Text("Import Past Data")
+                    .font(.headline)
+                Spacer()
+            }
+            
+            Text("Load your step history from Apple Health to see your actual streak")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            
+            Button {
+                Task {
+                    await importHistoricalData()
+                }
+            } label: {
+                HStack {
+                    Image(systemName: "square.and.arrow.down")
+                    Text("Import Last 90 Days")
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(
+                    LinearGradient(
+                        colors: [.blue, .purple],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .foregroundColor(.white)
+                .cornerRadius(12)
+            }
+        }
+        .padding()
+        .background(Color.blue.opacity(0.1))
+        .cornerRadius(16)
+        .padding(.horizontal)
+    }
+    
+    // MARK: - Recent History Section
+    
+    var recentHistorySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Recent Activity")
+                .font(.headline)
+                .padding(.horizontal)
+            
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(
+                        dailyRecords.suffix(14).reversed(),
+                        id: \.date
+                    ) { record in
+                        DayCard(record: record)
+                    }
+                }
+                .padding(.horizontal)
+            }
+        }
+    }
+    
+    // MARK: - Functions
+    
+    func ensureUserProfile() {
+        if userProfile == nil {
+            let profile = UserProfile(height: 170, totalStreakSavers: 0)  // Changed from 1 to 0
+            modelContext.insert(profile)
+            try? modelContext.save()
+        }
+    }
+    func requestPermissions() async {
+        await notificationManager.requestAuthorization()
+        await requestHealthKitAccess()
+    }
+    
+    func checkIfHistoryImported() {
+        let twoDaysAgo = Calendar.current.date(
+            byAdding: .day,
+            value: -2,
+            to: Date()
+        )!
+        
+        hasImportedHistory = dailyRecords.contains { record in
+            record.date < twoDaysAgo
+        }
+    }
+    
+    func requestHealthKitAccess() async {
+        try? await healthKit.requestAuthorization()
+    }
+    
+    func refreshSteps() async {
+        let steps = try? await healthKit.fetchTodaySteps()
+        let previousSteps = healthKit.todaySteps
+        healthKit.todaySteps = steps ?? 0
+        
+        // Check for 10k notification
+        if healthKit.todaySteps >= 10000 && previousSteps < 10000 && !has10kNotified {
+            notificationManager.send10kNotification()
+            has10kNotified = true
+        }
+        
+        if healthKit.todaySteps >= 10000 {
+            updateTodayRecord(steps: healthKit.todaySteps)
+        }
+    }
+    
+    func importHistoricalData() async {
+        isImportingHistory = true
+        
+        do {
+            let historicalSteps = try await healthKit.fetchHistoricalSteps(
+                daysBack: 90
+            )
+            
+            for (date, steps) in historicalSteps {
+                let existingRecord = dailyRecords.first { record in
+                    Calendar.current.isDate(record.date, inSameDayAs: date)
+                }
+                
+                if existingRecord == nil && steps > 0 {
+                    let record = DailyRecord(
+                        date: date,
+                        steps: steps,
+                        streakCount: 0,
+                        hasStreakSaver: false
+                    )
+                    modelContext.insert(record)
+                }
+            }
+            
+            try? modelContext.save()
+            calculateStreak()
+            hasImportedHistory = true
+            
+        } catch {
+            print("Error importing historical data: \(error)")
+        }
+        
+        isImportingHistory = false
+    }
+    
+    func updateTodayRecord(steps: Int) {
+        let today = Calendar.current.startOfDay(for: Date())
+        
+        if let existingRecord = dailyRecords.first(
+            where: { Calendar.current.isDate($0.date, inSameDayAs: today) }
+        ) {
+            existingRecord.steps = steps
+        } else {
+            let newRecord = DailyRecord(
+                date: today,
+                steps: steps,
+                streakCount: currentStreak + 1,
+                hasStreakSaver: false
+            )
+            modelContext.insert(newRecord)
+        }
+        
+        try? modelContext.save()
+        calculateStreak()
+    }
+    
+    func useStreakSaver() {
+        guard let profile = userProfile, profile.totalStreakSavers > 0 else {
+            return
+        }
+        
+        let today = Calendar.current.startOfDay(for: Date())
+        
+        // Create or update today's record with streak saver used
+        if let existingRecord = dailyRecords.first(
+            where: { Calendar.current.isDate($0.date, inSameDayAs: today) }
+        ) {
+            existingRecord.streakSaverUsed = true
+            existingRecord.steps = max(existingRecord.steps, 10000)
+        } else {
+            let newRecord = DailyRecord(
+                date: today,
+                steps: 10000,
+                streakCount: currentStreak + 1,
+                hasStreakSaver: false,
+                streakSaverUsed: true
+            )
+            modelContext.insert(newRecord)
+        }
+        
+        profile.totalStreakSavers -= 1
+        try? modelContext.save()
+        
+        calculateStreak()
+        notificationManager.sendStreakSaverUsedNotification()
+    }
+    
+    func calculateStreak() {
+        var streak = 0
+        var consecutiveDays = 0
+        let calendar = Calendar.current
+        var currentDate = calendar.startOfDay(for: Date())
+        let previousStreak = currentStreak
+        
+        let todayRecord = dailyRecords.first { record in
+            calendar.isDate(record.date, inSameDayAs: currentDate)
+        }
+        
+        if let record = todayRecord,
+           (record.steps >= 10000 || record.streakSaverUsed) {
+            streak = 1
+            consecutiveDays = 1
+            currentDate = calendar.date(
+                byAdding: .day,
+                value: -1,
+                to: currentDate
+            )!
+        } else {
+            let yesterday = calendar.date(
+                byAdding: .day,
+                value: -1,
+                to: currentDate
+            )!
+            
+            if let yesterdayRecord = dailyRecords.first(where: {
+                calendar.isDate($0.date, inSameDayAs: yesterday)
+            }), (yesterdayRecord.steps >= 10000 ||
+                 yesterdayRecord.streakSaverUsed) {
+                streak = 1
+                consecutiveDays = 1
+                currentDate = calendar.date(
+                    byAdding: .day,
+                    value: -2,
+                    to: Date()
+                )!
+            } else {
+                currentStreak = 0
+                return
+            }
+        }
+        
+        while true {
+            if let record = dailyRecords.first(where: {
+                calendar.isDate($0.date, inSameDayAs: currentDate)
+            }), (record.steps >= 10000 || record.streakSaverUsed) {
+                streak += 1
+                consecutiveDays += 1
+                currentDate = calendar.date(
+                    byAdding: .day,
+                    value: -1,
+                    to: currentDate
+                )!
+            } else {
+                break
+            }
+            
+            if consecutiveDays > 365 {
+                break
+            }
+        }
+        
+        currentStreak = streak
+        
+        // Award streak saver at 5, 10, 15, etc.
+        if streak % 5 == 0 && streak > 0 && streak > previousStreak {
+            if let profile = userProfile {
+                profile.totalStreakSavers += 1
+                try? modelContext.save()
+                
+                if !hasStreakSaverNotified {
+                    notificationManager.sendStreakSaverNotification()
+                    hasStreakSaverNotified = true
+                }
             }
         }
     }
 }
 
-#Preview {
-    ContentView()
-        .modelContainer(for: Item.self, inMemory: true)
+// MARK: - Day Card Component
+
+struct DayCard: View {
+    let record: DailyRecord
+    
+    var isGoalMet: Bool {
+        record.steps >= 10000 || record.streakSaverUsed
+    }
+    
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(record.date, format: .dateTime.day())
+                .font(.caption)
+                .foregroundColor(.secondary)
+            
+            ZStack {
+                Circle()
+                    .fill(isGoalMet ? Color.green : Color.gray.opacity(0.2))
+                    .frame(width: 50, height: 50)
+                
+                if record.streakSaverUsed {
+                    Image(systemName: "shield.fill")
+                        .foregroundColor(.white)
+                        .font(.title3)
+                } else if isGoalMet {
+                    Image(systemName: "checkmark")
+                        .foregroundColor(.white)
+                        .font(.title3)
+                } else {
+                    Text("\(record.steps / 1000)k")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                }
+            }
+            
+            Text(record.date, format: .dateTime.weekday(.abbreviated))
+                .font(.caption2)
+                .foregroundColor(.secondary)
+        }
+        .frame(width: 60)
+    }
 }

@@ -23,15 +23,44 @@
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		48195EA22E939E5D005A33A8 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		48195E4A2E93933D005A33A8 /* StepStreak.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StepStreak.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		48195E592E93933E005A33A8 /* StepStreakTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StepStreakTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		48195E632E93933E005A33A8 /* StepStreakUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StepStreakUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		48195E8B2E939E5C005A33A8 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		48195E8D2E939E5C005A33A8 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		48195EA32E939EE7005A33A8 /* StepStreakWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = StepStreakWidgetExtension.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		48195E782E939565005A33A8 /* Exceptions for "StepStreak" folder in "StepStreak" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 48195E492E93933D005A33A8 /* StepStreak */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		48195E4C2E93933D005A33A8 /* StepStreak */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				48195E782E939565005A33A8 /* Exceptions for "StepStreak" folder in "StepStreak" target */,
+			);
 			path = StepStreak;
 			sourceTree = "<group>";
 		};
@@ -75,9 +104,11 @@
 		48195E412E93933D005A33A8 = {
 			isa = PBXGroup;
 			children = (
+				48195EA32E939EE7005A33A8 /* StepStreakWidgetExtension.entitlements */,
 				48195E4C2E93933D005A33A8 /* StepStreak */,
 				48195E5C2E93933E005A33A8 /* StepStreakTests */,
 				48195E662E93933E005A33A8 /* StepStreakUITests */,
+				48195E8A2E939E5C005A33A8 /* Frameworks */,
 				48195E4B2E93933D005A33A8 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -92,6 +123,15 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		48195E8A2E939E5C005A33A8 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				48195E8B2E939E5C005A33A8 /* WidgetKit.framework */,
+				48195E8D2E939E5C005A33A8 /* SwiftUI.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -102,6 +142,7 @@
 				48195E462E93933D005A33A8 /* Sources */,
 				48195E472E93933D005A33A8 /* Frameworks */,
 				48195E482E93933D005A33A8 /* Resources */,
+				48195EA22E939E5D005A33A8 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
@@ -393,10 +434,15 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = StepStreak/StepStreak.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = M9K2GT5S6F;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = StepStreak/Info.plist;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "We need access to your step count to track your daily streak";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "We need access to save your health data";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -420,10 +466,15 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = StepStreak/StepStreak.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = M9K2GT5S6F;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = StepStreak/Info.plist;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "We need access to your step count to track your daily streak";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "We need access to save your health data";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
