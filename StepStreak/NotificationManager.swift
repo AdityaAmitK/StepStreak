@@ -1,11 +1,3 @@
-//
-//  NotificationManager.swift
-//  StepStreak
-//
-//  Created by Aditya Amit Kinjawadekar on 06/10/25.
-//
-
-
 import UserNotifications
 import SwiftUI
 
@@ -16,6 +8,12 @@ class NotificationManager: ObservableObject {
         do {
             let granted = try await UNUserNotificationCenter.current()
                 .requestAuthorization(options: [.alert, .sound, .badge])
+            
+            // Clear badge on authorization
+            if granted {
+                await clearBadge()
+            }
+            
             return granted
         } catch {
             print("Notification authorization error: \(error)")
@@ -26,9 +24,9 @@ class NotificationManager: ObservableObject {
     func send10kNotification() {
         let content = UNMutableNotificationContent()
         content.title = "🎉 Goal Achieved!"
-        content.body = "You've hit 10,000 steps today! Streak continues!"
+        content.body = "You've hit your step goal today! Streak continues!"
         content.sound = .default
-        content.badge = 1
+        // Don't set badge here
         
         let trigger = UNTimeIntervalNotificationTrigger(
             timeInterval: 1,
@@ -53,7 +51,6 @@ class NotificationManager: ObservableObject {
         content.title = "🛡️ Streak Saver Earned!"
         content.body = "You've earned a streak saver! Use it wisely."
         content.sound = .default
-        content.badge = 1
         
         let trigger = UNTimeIntervalNotificationTrigger(
             timeInterval: 1,
@@ -93,7 +90,9 @@ class NotificationManager: ObservableObject {
         UNUserNotificationCenter.current().add(request)
     }
     
-    func clearBadge() {
-        UNUserNotificationCenter.current().setBadgeCount(0)
+    func clearBadge() async {
+        await MainActor.run {
+            UNUserNotificationCenter.current().setBadgeCount(0)
+        }
     }
 }

@@ -8,19 +8,22 @@ class DailyRecord {
     var streakCount: Int
     var hasStreakSaver: Bool
     var streakSaverUsed: Bool
+    var goalSteps: Int  // NEW: Store goal for this day
     
     init(
         date: Date,
         steps: Int,
         streakCount: Int,
         hasStreakSaver: Bool,
-        streakSaverUsed: Bool = false
+        streakSaverUsed: Bool = false,
+        goalSteps: Int = 10000
     ) {
         self.date = date
         self.steps = steps
         self.streakCount = streakCount
         self.hasStreakSaver = hasStreakSaver
         self.streakSaverUsed = streakSaverUsed
+        self.goalSteps = goalSteps
     }
 }
 
@@ -39,9 +42,18 @@ class WeightEntry {
 class UserProfile {
     var height: Double
     var totalStreakSavers: Int
+    var currentGoalSteps: Int  // NEW: Current goal
+    var hideHealthStats: Bool  // NEW: Toggle for health stats
     
-    init(height: Double, totalStreakSavers: Int = 0) {  // Changed from 1 to 0
+    init(
+        height: Double,
+        totalStreakSavers: Int = 0,
+        currentGoalSteps: Int = 10000,
+        hideHealthStats: Bool = false
+    ) {
         self.height = height
         self.totalStreakSavers = totalStreakSavers
+        self.currentGoalSteps = currentGoalSteps
+        self.hideHealthStats = hideHealthStats
     }
 }

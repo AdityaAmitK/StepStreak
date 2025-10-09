@@ -5,19 +5,17 @@ import UserNotifications
 @main
 struct StepStreakApp: App {
     init() {
-        // Request notification permissions on app launch
         Task {
             await NotificationManager.shared.requestAuthorization()
         }
         
-        // Set up notification delegate
         UNUserNotificationCenter.current().delegate =
             NotificationDelegate.shared
     }
     
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            MainTabView()
         }
         .modelContainer(for: [
             DailyRecord.self,
@@ -27,7 +25,6 @@ struct StepStreakApp: App {
     }
 }
 
-// Handle notifications when app is in foreground
 class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationDelegate()
     
@@ -37,7 +34,18 @@ class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler:
         @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        // Show notification even when app is open
-        completionHandler([.banner, .sound, .badge])
+        completionHandler([.banner, .sound])
+    }
+    
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        // Clear badge when notification is tapped
+        Task {
+            await NotificationManager.shared.clearBadge()
+        }
+        completionHandler()
     }
 }

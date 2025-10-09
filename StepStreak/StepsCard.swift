@@ -2,9 +2,10 @@ import SwiftUI
 
 struct StepsCard: View {
     let steps: Int
+    let goal: Int
     
     var progress: Double {
-        min(Double(steps) / 10000.0, 1.0)
+        min(Double(steps) / Double(goal), 1.0)
     }
     
     var body: some View {
@@ -36,14 +37,14 @@ struct StepsCard: View {
                 VStack {
                     Text("\(steps)")
                         .font(.system(size: 48, weight: .bold))
-                    Text("/ 10,000")
+                    Text("/ \(goal.formatted())")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
             }
             .frame(width: 200, height: 200)
             
-            if steps >= 10000 {
+            if steps >= goal {
                 Text("🎉 Goal Achieved!")
                     .font(.headline)
                     .foregroundColor(.green)

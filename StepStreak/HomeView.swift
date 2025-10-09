@@ -1,8 +1,17 @@
+//
+//  HomeView.swift
+//  StepStreak
+//
+//  Created by Aditya Amit Kinjawadekar on 07/10/25.
+//
+
+
 import SwiftUI
 import SwiftData
 
-struct ContentView: View {
+struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \DailyRecord.date) private var dailyRecords: [DailyRecord]
     @Query private var userProfiles: [UserProfile]
     @StateObject private var healthKit = HealthKitManager()
@@ -13,13 +22,18 @@ struct ContentView: View {
     @State private var showingStreakSaverSheet = false
     @State private var has10kNotified = false
     @State private var hasStreakSaverNotified = false
+    @State private var refreshTrigger = false
     
     var userProfile: UserProfile? {
         userProfiles.first
     }
     
+    var currentGoal: Int {
+        userProfile?.currentGoalSteps ?? 10000
+    }
+    
     var availableStreakSavers: Int {
-        userProfile?.totalStreakSavers ?? 1
+        userProfile?.totalStreakSavers ?? 0
     }
     
     var body: some View {
@@ -37,7 +51,7 @@ struct ContentView: View {
                     }
                     
                     // Steps Card
-                    StepsCard(steps: healthKit.todaySteps)
+                    StepsCard(steps: healthKit.todaySteps, goal: currentGoal)
                     
                     // Streak Display
                     StreakCard(
@@ -49,20 +63,6 @@ struct ContentView: View {
                     if !dailyRecords.isEmpty {
                         recentHistorySection
                     }
-                    
-                    // Weight Chart Button
-                    NavigationLink(destination: WeightChartView()) {
-                        HStack {
-                            Image(systemName: "chart.line.uptrend.xyaxis")
-                            Text("Health Stats")
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Color.blue)
-                        .foregroundColor(.white)
-                        .cornerRadius(12)
-                    }
-                    .padding(.horizontal)
                 }
                 .padding(.top)
             }
@@ -82,6 +82,17 @@ struct ContentView: View {
             .refreshable {
                 await refreshSteps()
                 calculateStreak()
+                refreshTrigger.toggle()
+            }
+            .onChange(of: scenePhase) { oldPhase, newPhase in
+                if newPhase == .active {
+                    Task {
+                        await notificationManager.clearBadge()
+                        await refreshSteps()
+                        calculateStreak()
+                        refreshTrigger.toggle()
+                    }
+                }
             }
             .sheet(isPresented: $showingStreakSaverSheet) {
                 StreakSaverView(
@@ -96,8 +107,8 @@ struct ContentView: View {
     }
     
     var hasStreakSaver: Bool {
-        dailyRecords.first(where: {
-            Calendar.current.isDateInToday($0.date)
+        dailyRecords.first(where: { 
+            Calendar.current.isDateInToday($0.date) 
         })?.hasStreakSaver ?? false
     }
     
@@ -176,29 +187,66 @@ struct ContentView: View {
             
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    ForEach(
-                        dailyRecords.suffix(14).reversed(),
-                        id: \.date
-                    ) { record in
-                        DayCard(record: record)
+                    // Reverse the order so today is leftmost
+                    ForEach(Array(getLastDays(14).reversed().enumerated()), id: \.offset) { _, date in
+                        let existingRecord = dailyRecords.first { record in
+                            Calendar.current.isDate(record.date, inSameDayAs: date)
+                        }
+
+                        let isToday = Calendar.current.isDate(date, inSameDayAs: Date())
+
+                        if isToday {
+                            // Always show live steps and current goal on today's card, merging flags from storage
+                            let mergedToday = DailyRecord(
+                                date: date,
+                                steps: healthKit.todaySteps,
+                                streakCount: existingRecord?.streakCount ?? currentStreak,
+                                hasStreakSaver: hasStreakSaver,
+                                streakSaverUsed: existingRecord?.streakSaverUsed ?? false,
+                                goalSteps: currentGoal
+                            )
+                            DayCard(record: mergedToday)
+                        } else if let record = existingRecord {
+                            DayCard(record: record)
+                        } else {
+                            // Empty day card
+                            EmptyDayCard(date: date)
+                        }
                     }
                 }
                 .padding(.horizontal)
             }
+            .id("\(currentGoal)-\(healthKit.todaySteps)-\(currentStreak)-\(refreshTrigger)")
         }
     }
     
     // MARK: - Functions
     
+    func getLastDays(_ count: Int) -> [Date] {
+        let calendar = Calendar.current
+        return (0..<count).compactMap { daysBack in
+            calendar.date(byAdding: .day, value: -daysBack, to: Date())
+        }.reversed()
+    }
+    
     func ensureUserProfile() {
         if userProfile == nil {
-            let profile = UserProfile(height: 170, totalStreakSavers: 0)  // Changed from 1 to 0
+            let profile = UserProfile(
+                height: 170,
+                totalStreakSavers: 0,
+                currentGoalSteps: 10000,
+                hideHealthStats: false
+            )
             modelContext.insert(profile)
             try? modelContext.save()
         }
     }
+    
     func requestPermissions() async {
-        await notificationManager.requestAuthorization()
+        let granted = await notificationManager.requestAuthorization()
+        if granted {
+            await notificationManager.clearBadge()
+        }
         await requestHealthKitAccess()
     }
     
@@ -223,13 +271,15 @@ struct ContentView: View {
         let previousSteps = healthKit.todaySteps
         healthKit.todaySteps = steps ?? 0
         
-        // Check for 10k notification
-        if healthKit.todaySteps >= 10000 && previousSteps < 10000 && !has10kNotified {
+        // Check for goal notification
+        if healthKit.todaySteps >= currentGoal && 
+           previousSteps < currentGoal && 
+           !has10kNotified {
             notificationManager.send10kNotification()
             has10kNotified = true
         }
         
-        if healthKit.todaySteps >= 10000 {
+        if healthKit.todaySteps >= currentGoal {
             updateTodayRecord(steps: healthKit.todaySteps)
         }
     }
@@ -252,7 +302,8 @@ struct ContentView: View {
                         date: date,
                         steps: steps,
                         streakCount: 0,
-                        hasStreakSaver: false
+                        hasStreakSaver: false,
+                        goalSteps: 10000
                     )
                     modelContext.insert(record)
                 }
@@ -276,12 +327,14 @@ struct ContentView: View {
             where: { Calendar.current.isDate($0.date, inSameDayAs: today) }
         ) {
             existingRecord.steps = steps
+            existingRecord.goalSteps = currentGoal
         } else {
             let newRecord = DailyRecord(
                 date: today,
                 steps: steps,
                 streakCount: currentStreak + 1,
-                hasStreakSaver: false
+                hasStreakSaver: false,
+                goalSteps: currentGoal
             )
             modelContext.insert(newRecord)
         }
@@ -297,19 +350,19 @@ struct ContentView: View {
         
         let today = Calendar.current.startOfDay(for: Date())
         
-        // Create or update today's record with streak saver used
         if let existingRecord = dailyRecords.first(
             where: { Calendar.current.isDate($0.date, inSameDayAs: today) }
         ) {
             existingRecord.streakSaverUsed = true
-            existingRecord.steps = max(existingRecord.steps, 10000)
+            existingRecord.steps = max(existingRecord.steps, currentGoal)
         } else {
             let newRecord = DailyRecord(
                 date: today,
-                steps: 10000,
+                steps: currentGoal,
                 streakCount: currentStreak + 1,
                 hasStreakSaver: false,
-                streakSaverUsed: true
+                streakSaverUsed: true,
+                goalSteps: currentGoal
             )
             modelContext.insert(newRecord)
         }
@@ -332,8 +385,10 @@ struct ContentView: View {
             calendar.isDate(record.date, inSameDayAs: currentDate)
         }
         
-        if let record = todayRecord,
-           (record.steps >= 10000 || record.streakSaverUsed) {
+        let todayGoal = todayRecord?.goalSteps ?? currentGoal
+        
+        if let record = todayRecord, 
+           (record.steps >= todayGoal || record.streakSaverUsed) {
             streak = 1
             consecutiveDays = 1
             currentDate = calendar.date(
@@ -348,17 +403,23 @@ struct ContentView: View {
                 to: currentDate
             )!
             
-            if let yesterdayRecord = dailyRecords.first(where: {
-                calendar.isDate($0.date, inSameDayAs: yesterday)
-            }), (yesterdayRecord.steps >= 10000 ||
-                 yesterdayRecord.streakSaverUsed) {
-                streak = 1
-                consecutiveDays = 1
-                currentDate = calendar.date(
-                    byAdding: .day,
-                    value: -2,
-                    to: Date()
-                )!
+            if let yesterdayRecord = dailyRecords.first(where: { 
+                calendar.isDate($0.date, inSameDayAs: yesterday) 
+            }) {
+                let yesterdayGoal = yesterdayRecord.goalSteps
+                if yesterdayRecord.steps >= yesterdayGoal || 
+                   yesterdayRecord.streakSaverUsed {
+                    streak = 1
+                    consecutiveDays = 1
+                    currentDate = calendar.date(
+                        byAdding: .day,
+                        value: -2,
+                        to: Date()
+                    )!
+                } else {
+                    currentStreak = 0
+                    return
+                }
             } else {
                 currentStreak = 0
                 return
@@ -366,16 +427,21 @@ struct ContentView: View {
         }
         
         while true {
-            if let record = dailyRecords.first(where: {
-                calendar.isDate($0.date, inSameDayAs: currentDate)
-            }), (record.steps >= 10000 || record.streakSaverUsed) {
-                streak += 1
-                consecutiveDays += 1
-                currentDate = calendar.date(
-                    byAdding: .day,
-                    value: -1,
-                    to: currentDate
-                )!
+            if let record = dailyRecords.first(where: { 
+                calendar.isDate($0.date, inSameDayAs: currentDate) 
+            }) {
+                let recordGoal = record.goalSteps
+                if record.steps >= recordGoal || record.streakSaverUsed {
+                    streak += 1
+                    consecutiveDays += 1
+                    currentDate = calendar.date(
+                        byAdding: .day,
+                        value: -1,
+                        to: currentDate
+                    )!
+                } else {
+                    break
+                }
             } else {
                 break
             }
@@ -387,7 +453,6 @@ struct ContentView: View {
         
         currentStreak = streak
         
-        // Award streak saver at 5, 10, 15, etc.
         if streak % 5 == 0 && streak > 0 && streak > previousStreak {
             if let profile = userProfile {
                 profile.totalStreakSavers += 1
@@ -408,7 +473,7 @@ struct DayCard: View {
     let record: DailyRecord
     
     var isGoalMet: Bool {
-        record.steps >= 10000 || record.streakSaverUsed
+        record.steps >= record.goalSteps || record.streakSaverUsed
     }
     
     var body: some View {
@@ -438,6 +503,32 @@ struct DayCard: View {
             }
             
             Text(record.date, format: .dateTime.weekday(.abbreviated))
+                .font(.caption2)
+                .foregroundColor(.secondary)
+        }
+        .frame(width: 60)
+    }
+}
+
+struct EmptyDayCard: View {
+    let date: Date
+    
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(date, format: .dateTime.day())
+                .font(.caption)
+                .foregroundColor(.secondary)
+            
+            Circle()
+                .fill(Color.gray.opacity(0.1))
+                .frame(width: 50, height: 50)
+                .overlay(
+                    Text("—")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                )
+            
+            Text(date, format: .dateTime.weekday(.abbreviated))
                 .font(.caption2)
                 .foregroundColor(.secondary)
         }
