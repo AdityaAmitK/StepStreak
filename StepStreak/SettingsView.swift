@@ -194,6 +194,7 @@ struct SettingsView: View {
         if let profile = userProfile {
             profile.totalStreakSavers = 0
             profile.currentGoalSteps = 10000
+            profile.lastStreakMilestoneRewarded = nil
         }
         
         try? modelContext.save()

@@ -77,6 +77,7 @@ struct HomeView: View {
                 await refreshSteps()
                 calculateStreak()
                 ensureUserProfile()
+
             }
             .refreshable {
                 await refreshSteps()
@@ -310,6 +311,10 @@ struct HomeView: View {
             }
             
             try? modelContext.save()
+            
+            // Calculate streaks and grant streak savers for existing active streaks
+            await grantStreakSaversForExistingStreaks()
+            
             calculateStreak()
             hasImportedHistory = true
             
@@ -318,6 +323,59 @@ struct HomeView: View {
         }
         
         isImportingHistory = false
+    }
+    
+    func grantStreakSaversForExistingStreaks() async {
+        guard let profile = userProfile else { return }
+        
+        // Calculate the longest active streak from imported data
+        let calendar = Calendar.current
+        let sortedRecords = dailyRecords.sorted { $0.date > $1.date }
+        
+        var longestStreak = 0
+        var currentStreakLength = 0
+        var lastDate: Date?
+        
+        for record in sortedRecords {
+            let recordDate = calendar.startOfDay(for: record.date)
+            
+            // Check if this record meets the goal
+            if record.steps >= record.goalSteps {
+                if let last = lastDate {
+                    let daysBetween = calendar.dateComponents([.day], from: recordDate, to: last).day ?? 0
+                    
+                    if daysBetween == 1 {
+                        // Consecutive day
+                        currentStreakLength += 1
+                    } else {
+                        // Streak broken, reset
+                        longestStreak = max(longestStreak, currentStreakLength)
+                        currentStreakLength = 1
+                    }
+                } else {
+                    currentStreakLength = 1
+                }
+                lastDate = recordDate
+            } else {
+                // Goal not met, streak broken
+                longestStreak = max(longestStreak, currentStreakLength)
+                currentStreakLength = 0
+                lastDate = nil
+            }
+        }
+        
+        // Check final streak length
+        longestStreak = max(longestStreak, currentStreakLength)
+        
+        // Grant streak savers based on the longest streak found
+        let streakSaversToGrant = longestStreak / 5
+        if streakSaversToGrant > 0 {
+            profile.totalStreakSavers += streakSaversToGrant
+            profile.lastStreakMilestoneRewarded = (streakSaversToGrant * 5)
+            try? modelContext.save()
+            
+            print("Granted \(streakSaversToGrant) streak savers for existing \(longestStreak)-day streak")
+        }
     }
     
     func updateTodayRecord(steps: Int) {
@@ -464,6 +522,8 @@ struct HomeView: View {
             }
         }
     }
+    
+
 }
 
 // MARK: - Day Card Component
