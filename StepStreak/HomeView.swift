@@ -21,7 +21,6 @@ struct HomeView: View {
     @State private var hasImportedHistory = false
     @State private var showingStreakSaverSheet = false
     @State private var has10kNotified = false
-    @State private var hasStreakSaverNotified = false
     @State private var refreshTrigger = false
     
     var userProfile: UserProfile? {
@@ -235,7 +234,8 @@ struct HomeView: View {
                 height: 170,
                 totalStreakSavers: 0,
                 currentGoalSteps: 10000,
-                hideHealthStats: false
+                hideHealthStats: false,
+                lastStreakMilestoneRewarded: nil
             )
             modelContext.insert(profile)
             try? modelContext.save()
@@ -453,15 +453,14 @@ struct HomeView: View {
         
         currentStreak = streak
         
-        if streak % 5 == 0 && streak > 0 && streak > previousStreak {
+        // Check if we've reached a new streak milestone that hasn't been rewarded yet
+        if streak % 5 == 0 && streak > 0 && streak > (userProfile?.lastStreakMilestoneRewarded ?? 0) {
             if let profile = userProfile {
                 profile.totalStreakSavers += 1
+                profile.lastStreakMilestoneRewarded = streak
                 try? modelContext.save()
                 
-                if !hasStreakSaverNotified {
-                    notificationManager.sendStreakSaverNotification()
-                    hasStreakSaverNotified = true
-                }
+                notificationManager.sendStreakSaverNotification()
             }
         }
     }

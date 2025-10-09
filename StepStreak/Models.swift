@@ -44,16 +44,19 @@ class UserProfile {
     var totalStreakSavers: Int
     var currentGoalSteps: Int  // NEW: Current goal
     var hideHealthStats: Bool  // NEW: Toggle for health stats
+    var lastStreakMilestoneRewarded: Int?  // NEW: Track last streak milestone that was rewarded (optional)
     
     init(
         height: Double,
         totalStreakSavers: Int = 0,
         currentGoalSteps: Int = 10000,
-        hideHealthStats: Bool = false
+        hideHealthStats: Bool = false,
+        lastStreakMilestoneRewarded: Int? = nil
     ) {
         self.height = height
         self.totalStreakSavers = totalStreakSavers
         self.currentGoalSteps = currentGoalSteps
         self.hideHealthStats = hideHealthStats
+        self.lastStreakMilestoneRewarded = lastStreakMilestoneRewarded
     }
 }
